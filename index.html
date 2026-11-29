@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ArduInfo — проекты, калькуляторы, справочники</title>
 <meta name="description" content="Проекты на Arduino для новичков, калькулятор резисторов, закон Ома и другие инструменты.">
+<link rel="canonical" href="https://arduinfo.ru/">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="apple-touch-icon" href="/favicon.svg">
 <meta name="theme-color" content="#00979D">
@@ -418,7 +419,7 @@ pre { padding: 24px; overflow-x: auto; font-family: var(--mono); font-size: 0.9r
       <a href="#/tools">Инструменты</a>
       <a href="#/resistor">Резисторы</a>
       <a href="#/basics">Основы</a>
-      <a href="#/errors">Ошибки</a>
+      <a href="/?page=errors">Ошибки</a>
       <a href="#/about">О сайте</a>
     </nav>
     <div class="header-actions">
@@ -444,7 +445,7 @@ pre { padding: 24px; overflow-x: auto; font-family: var(--mono); font-size: 0.9r
           <li><a href="#/tools">Инструменты</a></li>
           <li><a href="#/resistor">Калькулятор резисторов</a></li>
           <li><a href="#/basics">Основы</a></li>
-          <li><a href="#/errors">База ошибок</a></li>
+          <li><a href="/?page=errors">База ошибок</a></li>
         </ul>
       </div>
       <div class="footer-col">
@@ -581,10 +582,21 @@ function renderCode(code, name){
 const app = document.getElementById('app');
 
 function navigate(){
-  const hash = location.hash.slice(1) || '/';
-  document.title = 'ArduInfo — проекты, калькуляторы, справочники';
+  const params = new URLSearchParams(location.search);
+  const queryPage = params.get('page');
+  const hash = location.hash.slice(1) || (queryPage === 'errors' ? '/errors' : '/');
   const parts = hash.split('/').filter(Boolean);
   const page = parts[0] || '';
+  const pageMeta = {
+    '': { title: 'ArduInfo — проекты, калькуляторы, справочники Arduino', description: 'Проекты на Arduino для новичков, калькулятор резисторов, закон Ома и полезные инструменты.' },
+    errors: { title: 'Ошибки Arduino IDE: поиск и решения — ArduInfo', description: 'База распространённых ошибок Arduino IDE: объяснения причин, способы исправления и примеры кода. Найдите решение по тексту ошибки компиляции или загрузки.' }
+  };
+  const meta = pageMeta[page] || pageMeta[''];
+  document.title = meta.title;
+  let descriptionMeta = document.querySelector('meta[name="description"]');
+  if (descriptionMeta) descriptionMeta.setAttribute('content', meta.description);
+  let canonical = document.querySelector('link[rel="canonical"]');
+  if (canonical) canonical.href = page === 'errors' ? 'https://arduinfo.ru/?page=errors' : 'https://arduinfo.ru/';
 
   document.querySelectorAll('.nav a').forEach(a => {
     const href = a.getAttribute('href').slice(1);
@@ -665,8 +677,9 @@ function renderErrors(){
     <section class="section errors-section">
       <div class="container errors-container">
         <div class="breadcrumbs"><a href="#/">Главная</a><span>/</span><span>База ошибок</span></div>
-        <h1>База знаний по ошибкам</h1>
-        <p class="lead">Вставьте текст ошибки из Arduino IDE. Поиск поймёт, даже если скопировать всю строку.</p>
+        <h1>Ошибки Arduino IDE: поиск и решения</h1>
+        <p class="lead">Найдите причину ошибки компиляции или загрузки скетча Arduino. В базе собраны распространённые сообщения Arduino IDE, объяснения их причин и способы исправления с примерами кода.</p>
+        <p>Скопируйте сообщение из окна вывода Arduino IDE в поиск ниже. Можно вставить как короткий фрагмент, так и полную строку ошибки. База поможет разобраться с синтаксисом C++, переменными, библиотеками, подключением платы и загрузкой скетча.</p>
         <input type="search" id="errorSearchInput" class="error-search" placeholder="Например: expected ';' before '}'..." autocomplete="off">
         <div id="errorResults" aria-live="polite"></div>
       </div>
@@ -798,7 +811,7 @@ function renderHome(){
           <p>Заполните два поля — напряжение, ток, сопротивление или мощность.</p>
           <div class="arrow">→</div>
         </a>
-        <a href="#/errors" class="tool-card"> <!-- ССЫЛКА -->
+        <a href="/?page=errors" class="tool-card"> <!-- ССЫЛКА -->
           <div class="tool-icon">${icon('errorBook', 24)}</div>
           <h3>База ошибок</h3>
           <p>Вставьте текст ошибки — найдём решение.</p>
@@ -1475,7 +1488,7 @@ function renderAbout(){
             <h3>Инструменты</h3>
             <p>Калькуляторы для расчётов.</p>
           </a>
-          <a class="tool-card about-link-card" href="#/errors">
+          <a class="tool-card about-link-card" href="/?page=errors">
             <div class="tool-icon">${icon('errorBook', 24)}</div>
             <h3>База ошибок</h3>
             <p>Поиск и разбор ошибок Arduino.</p>
