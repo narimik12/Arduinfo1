@@ -277,6 +277,7 @@ p{margin-bottom:1em;color:var(--muted)}
   gap: 24px;
 }
 .project-card {
+  color: inherit; text-decoration: none; cursor: pointer;
   background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
   overflow: hidden; display: flex; flex-direction: column;
   transition: all 0.2s; box-shadow: var(--shadow);
@@ -589,7 +590,7 @@ function navigate(){
   const page = parts[0] || '';
   const pageMeta = {
     '': { title: 'ArduInfo — проекты, калькуляторы, справочники Arduino', description: 'Проекты на Arduino для новичков, калькулятор резисторов, закон Ома и полезные инструменты.' },
-    errors: { title: 'Ошибки Arduino IDE: поиск и решения — ArduInfo', description: 'База распространённых ошибок Arduino IDE: объяснения причин, способы исправления и примеры кода. Найдите решение по тексту ошибки компиляции или загрузки.' }
+    errors: { title: 'ArduInfo — проекты, калькуляторы, справочники', description: 'База распространённых ошибок Arduino IDE: объяснения причин, способы исправления и примеры кода. Найдите решение по тексту ошибки компиляции или загрузки.' }
   };
   const meta = pageMeta[page] || pageMeta[''];
   document.title = meta.title;
@@ -736,7 +737,7 @@ function renderErrors(){
 }
 
 function projectCard(p){
-  return '<article class="project-card">'+
+  return '<a class="project-card" href="#/project/'+encodeURIComponent(p.id)+'">'+
     '<div class="project-header">'+
       '<div class="project-icon">'+icon(p.icon, 32)+'</div>'+
       '<span class="badge">'+p.time+'</span>'+
@@ -749,7 +750,7 @@ function projectCard(p){
         '<span class="badge">'+p.level+'</span>'+
       '</div>'+
     '</div>'+
-  '</article>';
+  '</a>';
 }
 
 function renderHome(){
@@ -944,7 +945,7 @@ function renderProject(id){
     app.innerHTML = '<section class="section"><div class="container"><div style="text-align:center; padding:80px;"><h2>Проект не найден</h2><a class="btn btn-primary" href="#/projects" style="margin-top:20px;">Все проекты</a></div></div></section>';
     return;
   }
-  document.title = p.title + ' — ArduInfo';
+  document.title = 'ArduInfo — проекты, калькуляторы, справочники';
 
   const related = PROJECTS.filter(x => x.id !== p.id && x.category === p.category).slice(0,3);
   const fallback = PROJECTS.filter(x => x.id !== p.id).slice(0,3);
