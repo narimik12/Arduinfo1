@@ -400,18 +400,18 @@ pre { padding: 24px; overflow-x: auto; font-family: var(--mono); font-size: 0.9r
 .toast.show{opacity:1;transform:translate(-50%,0)}
 
 
-/* Рекламная сетка Arduinfo: боковые колонки не участвуют в ширине контента и высоте документа */
+/* Рекламная сетка Arduinfo: боковые колонки привязаны к высоте контента и не расширяют страницу */
 .ad-layout{position:relative;width:100%;max-width:1900px;margin:0 auto;display:block;padding:0;min-height:1px;}
 .ad-layout>#app{display:block;min-width:0;width:calc(100% - 32px);max-width:1080px;margin:0 auto;}
-.ad-rail{position:absolute;top:0;bottom:0;width:clamp(210px,16vw,270px);min-width:0;display:block;padding-top:28px;pointer-events:none;overflow:visible;}
-.ad-rail-left{left:12px}.ad-rail-right{right:12px}
+.ad-rail{position:absolute;top:0;bottom:auto;width:240px;height:0;min-width:0;display:block;padding-top:0;pointer-events:none;overflow:visible;}
+.ad-rail-left{left:max(12px,calc(50% - 540px - 256px))}.ad-rail-right{right:max(12px,calc(50% - 540px - 256px))}
 .ad-rail-inner{width:100%;height:100%;display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;gap:14px;}
 .yandex-ad-slot{width:100%;min-height:120px;display:flex;justify-content:center;align-items:flex-start;overflow:hidden;pointer-events:auto;flex:0 0 auto;}
 .yandex-ad-slot>div{width:100%;max-width:100%;}
 .feed-ad-slot{box-sizing:border-box;width:100%;max-width:100%;margin:30px auto 34px;min-height:90px;display:flex;justify-content:center;align-items:center;overflow:hidden;clear:both;}
 .feed-ad-slot>div{width:100%;max-width:100%;}
 .feed-ad-slot.in-project-grid{grid-column:1/-1;}
-@media(max-width:1620px){.ad-rail{display:none}.ad-layout>#app{max-width:1120px;width:calc(100% - 36px);}}
+@media(max-width:1600px){.ad-rail{display:none}.ad-layout>#app{max-width:1120px;width:calc(100% - 36px);}}
 @media(max-width:700px){.feed-ad-slot{margin:22px auto;min-height:70px}}
 html[data-theme="light"] .btn-primary{background:var(--accent);box-shadow:none}
 html[data-theme="light"] .btn-primary:hover{background:var(--accent-dark);box-shadow:none}
@@ -617,12 +617,17 @@ function renderYandexSlot(id, className){
   const target='yandex_rtb_R-A-20121820-'+id;
   return `<div class="${className}" data-ad-id="${id}"><div id="${target}"></div></div>`;
 }
-function requestYandexRender(id){
+function requestYandexRender(id, isFeed=false){
   const target='yandex_rtb_R-A-20121820-'+id;
   window.yaContextCb=window.yaContextCb||[];
   window.yaContextCb.push(()=>{
-    if(window.Ya && Ya.Context && Ya.Context.AdvManager){
-      Ya.Context.AdvManager.render({blockId:'R-A-20121820-'+id,renderTo:target,async:true});
+    if(!window.Ya || !Ya.Context || !Ya.Context.AdvManager) return;
+    const blockId='R-A-20121820-'+id;
+    if(isFeed && typeof Ya.Context.AdvManager.renderFeed==='function'){
+      // Для формата «Лента» Яндекс требует renderFeed, а не обычный render.
+      Ya.Context.AdvManager.renderFeed({blockId,renderTo:target});
+    } else if(!isFeed){
+      Ya.Context.AdvManager.render({blockId,renderTo:target,async:true});
     }
   });
 }
@@ -632,7 +637,7 @@ function addFeedAfter(anchor,id,extraClass=''){
   slot.className='feed-ad-slot '+extraClass;
   slot.innerHTML=renderYandexSlot(id,'yandex-feed-inner');
   anchor.parentNode.insertBefore(slot,anchor.nextSibling);
-  requestYandexRender(id);
+  requestYandexRender(id,true);
 }
 function mountSideAds(){
   const left=document.getElementById('ad-rail-left-slots');
@@ -640,8 +645,12 @@ function mountSideAds(){
   const app=document.getElementById('app');
   if(!left||!right||!app) return;
   if(window.matchMedia('(max-width:1620px)').matches){left.innerHTML='';right.innerHTML='';return;}
-  // Высота берётся только у контента. Сами рекламные колонки абсолютно позиционированы.
+  // Высота боковых колонок задаётся строго по высоте #app: объявления не могут
+  // увеличить высоту документа и продолжаться после окончания содержимого.
   const pageHeight=Math.max(app.scrollHeight,app.offsetHeight);
+  const leftRail=left.closest('.ad-rail');
+  const rightRail=right.closest('.ad-rail');
+  [leftRail,rightRail].forEach(rail=>{if(rail){rail.style.height=pageHeight+'px';rail.style.bottom='auto';}});
   const count=Math.max(1,Math.min(15,Math.ceil(pageHeight/520)));
   const leftIds=ARDUINFO_BANNER_IDS.slice(0,15).slice(0,count);
   const rightIds=ARDUINFO_BANNER_IDS.slice(15).slice(0,count);
@@ -664,7 +673,7 @@ function mountFeedAds(page){
   if(page===''){
     // Главная: только между крупными самостоятельными секциями.
     const sections=[...app.querySelectorAll(':scope > section')];
-    sections.slice(0,2).forEach(put);
+    sections.slice(0,3).forEach(put);
     return;
   }
   if(page==='projects'){
@@ -676,7 +685,7 @@ function mountFeedAds(page){
         const id=ids.shift();
         const slot=document.createElement('div');slot.className='feed-ad-slot in-project-grid';
         slot.innerHTML=renderYandexSlot(id,'yandex-feed-inner');
-        cards[i-1].after(slot);requestYandexRender(id);
+        cards[i-1].after(slot);requestYandexRender(id,true);
       }
     }
     return;
@@ -708,8 +717,9 @@ function mountFeedAds(page){
   if(page==='about') return;
 }
 function mountArduinfoAds(page){
-  mountSideAds();
   mountFeedAds(page);
+  // Считаем высоту боковых колонок после добавления горизонтальных Feed-мест.
+  requestAnimationFrame(mountSideAds);
 }
 function installErrorFeed(results){
   if(results.dataset.adObserver==='1') return;
@@ -726,7 +736,7 @@ function installErrorFeed(results){
       const id=ARDUINFO_FEED_IDS[feedIndex++];
       const slot=document.createElement('div');slot.className='feed-ad-slot';
       slot.innerHTML=renderYandexSlot(id,'yandex-feed-inner');
-      cards[i-1].after(slot);requestYandexRender(id);
+      cards[i-1].after(slot);requestYandexRender(id,true);
     }
     // После фильтрации/раскрытия ошибок пересчитываем только боковые места.
     requestAnimationFrame(mountSideAds);
