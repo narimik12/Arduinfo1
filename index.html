@@ -400,22 +400,32 @@ pre { padding: 24px; overflow-x: auto; font-family: var(--mono); font-size: 0.9r
 .toast.show{opacity:1;transform:translate(-50%,0)}
 
 
-/* Рекламная сетка Arduinfo: боковые колонки привязаны к высоте контента и не расширяют страницу */
-.ad-layout{position:relative;width:100%;max-width:1900px;margin:0 auto;display:block;padding:0;min-height:1px;}
-.ad-layout>#app{display:block;min-width:0;width:calc(100% - 32px);max-width:1080px;margin:0 auto;}
-.ad-rail{position:absolute;top:0;bottom:auto;width:240px;height:0;min-width:0;display:block;padding-top:0;pointer-events:none;overflow:visible;}
-.ad-rail-left{left:max(12px,calc(50% - 540px - 256px))}.ad-rail-right{right:max(12px,calc(50% - 540px - 256px))}
-.ad-rail-inner{width:100%;height:100%;display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;gap:14px;}
-.yandex-ad-slot{width:100%;min-height:120px;display:flex;justify-content:center;align-items:flex-start;overflow:hidden;pointer-events:auto;flex:0 0 auto;}
+/* Рекламная сетка Arduinfo: три колонки (лента слева, контент, лента справа).
+   Боковые колонки растягиваются ровно по высоте #app и не влияют на неё сами,
+   поэтому объявления не растягивают страницу и не уходят за конец контента. */
+.ad-layout{width:100%;max-width:1600px;margin:0 auto;display:grid;grid-template-columns:240px minmax(0,1fr) 240px;column-gap:16px;align-items:stretch;}
+.ad-layout>#app{grid-column:2;grid-row:1;min-width:0;width:100%;max-width:1120px;margin:0 auto;}
+.ad-rail{grid-row:1;position:relative;min-width:0;overflow:hidden;pointer-events:none;}
+.ad-rail-left{grid-column:1}.ad-rail-right{grid-column:3}
+.ad-rail-inner{position:absolute;inset:0;display:flex;flex-direction:column;align-items:stretch;gap:14px;overflow:hidden;}
+.yandex-ad-slot{width:100%;flex:0 0 auto;display:flex;justify-content:center;align-items:flex-start;overflow:hidden;pointer-events:auto;}
 .yandex-ad-slot>div{width:100%;max-width:100%;}
-.feed-ad-slot{box-sizing:border-box;width:100%;max-width:100%;margin:30px auto 34px;min-height:90px;display:flex;justify-content:center;align-items:center;overflow:hidden;clear:both;}
-.feed-ad-slot>div{width:100%;max-width:100%;}
+/* Горизонтальная лента Feed: контейнер ограничен шириной колонки контента,
+   без flex-центрирования, которое позволяло ленте растягиваться. */
+.feed-ad-slot{box-sizing:border-box;display:block;width:100%;max-width:100%;min-width:0;margin:28px 0 32px;clear:both;}
 .feed-ad-slot.in-project-grid{grid-column:1/-1;}
-@media(max-width:1600px){.ad-rail{display:none}.ad-layout>#app{max-width:1120px;width:calc(100% - 36px);}}
-@media(max-width:700px){.feed-ad-slot{margin:22px auto;min-height:70px}}
+.yandex-feed-inner{width:100%;max-width:100%;min-width:0;}
+.yandex-feed-inner>div{width:100%;max-width:100%;min-width:0;}
+@media(max-width:1620px){
+  .ad-rail{display:none}
+  .ad-layout{grid-template-columns:minmax(0,1fr);}
+  .ad-layout>#app{grid-column:1;width:calc(100% - 36px);max-width:1120px;}
+}
+@media(max-width:700px){.feed-ad-slot{margin:22px 0 26px}}
 html[data-theme="light"] .btn-primary{background:var(--accent);box-shadow:none}
 html[data-theme="light"] .btn-primary:hover{background:var(--accent-dark);box-shadow:none}
 html[data-theme="light"] .logo-mark{background:var(--accent);box-shadow:none}
+html[data-theme="light"] #aiToggle,html[data-theme="light"] #aiHead,html[data-theme="light"] #missionBanner{background:var(--accent)!important;box-shadow:none}
 
 </style>
 
@@ -623,10 +633,14 @@ function requestYandexRender(id, isFeed=false){
   window.yaContextCb.push(()=>{
     if(!window.Ya || !Ya.Context || !Ya.Context.AdvManager) return;
     const blockId='R-A-20121820-'+id;
-    if(isFeed && typeof Ya.Context.AdvManager.renderFeed==='function'){
-      // Для формата «Лента» Яндекс требует renderFeed, а не обычный render.
+    if(isFeed){
+      // Формат «Лента» инициализируется через renderFeed (обычный render её не показывает).
+      if(typeof Ya.Context.AdvManager.renderFeed!=='function'){
+        console.warn('[Arduinfo] Ya.Context.AdvManager.renderFeed недоступен, лента '+blockId+' не выведена');
+        return;
+      }
       Ya.Context.AdvManager.renderFeed({blockId,renderTo:target});
-    } else if(!isFeed){
+    } else {
       Ya.Context.AdvManager.render({blockId,renderTo:target,async:true});
     }
   });
@@ -644,14 +658,12 @@ function mountSideAds(){
   const right=document.getElementById('ad-rail-right-slots');
   const app=document.getElementById('app');
   if(!left||!right||!app) return;
+  // На узких экранах боковые колонки скрыты (см. CSS, брейкпоинт 1620px).
   if(window.matchMedia('(max-width:1620px)').matches){left.innerHTML='';right.innerHTML='';return;}
-  // Высота боковых колонок задаётся строго по высоте #app: объявления не могут
-  // увеличить высоту документа и продолжаться после окончания содержимого.
+  // Высоту колонок задаёт сетка по высоте #app; здесь только выбираем, сколько
+  // объявлений поставить. Лишнее обрезается внутри колонки, страницу не растягивает.
   const pageHeight=Math.max(app.scrollHeight,app.offsetHeight);
-  const leftRail=left.closest('.ad-rail');
-  const rightRail=right.closest('.ad-rail');
-  [leftRail,rightRail].forEach(rail=>{if(rail){rail.style.height=pageHeight+'px';rail.style.bottom='auto';}});
-  const count=Math.max(1,Math.min(15,Math.ceil(pageHeight/520)));
+  const count=Math.max(1,Math.min(15,Math.ceil(pageHeight/300)));
   const leftIds=ARDUINFO_BANNER_IDS.slice(0,15).slice(0,count);
   const rightIds=ARDUINFO_BANNER_IDS.slice(15).slice(0,count);
   left.innerHTML='<div class="ad-rail-inner">'+leftIds.map(id=>renderYandexSlot(id,'yandex-ad-slot')).join('')+'</div>';
@@ -683,6 +695,7 @@ function mountFeedAds(page){
       const cards=[...grid.children].filter(el=>el.classList.contains('project-card'));
       for(let i=6;i<cards.length && ids.length;i+=6){
         const id=ids.shift();
+        if(document.getElementById('yandex_rtb_R-A-20121820-'+id)) continue;
         const slot=document.createElement('div');slot.className='feed-ad-slot in-project-grid';
         slot.innerHTML=renderYandexSlot(id,'yandex-feed-inner');
         cards[i-1].after(slot);requestYandexRender(id,true);
