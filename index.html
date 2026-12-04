@@ -400,12 +400,21 @@ pre { padding: 24px; overflow-x: auto; font-family: var(--mono); font-size: 0.9r
 .toast.show{opacity:1;transform:translate(-50%,0)}
 
 
-/* Боковые баннеры 240px стоят вплотную к контенту 1080px: сетка 240 | 1080 | 240 */
-.ad-layout{width:100%;max-width:1560px;margin:0 auto;display:grid;grid-template-columns:240px minmax(0,1fr) 240px;column-gap:0;align-items:stretch;}
+/* Боковые баннеры 240px идут колоннами от верха до низа страницы: 240 | контент | 240.
+   Сетка растягивается на всю ширину окна, поэтому рельсы прижаты к краям экрана,
+   а #app масштабируется (flex-сжатие) так, чтобы его границы касались блоков рекламы. */
+.ad-layout{width:100%;max-width:none;margin:0;display:grid;grid-template-columns:240px minmax(0,1fr) 240px;column-gap:0;align-items:stretch;}
 .ad-layout>#app{grid-column:2;grid-row:1;min-width:0;width:100%;max-width:1080px;margin:0 auto;}
-.ad-rail{grid-row:1;position:relative;min-width:0;width:240px;overflow:hidden;pointer-events:none;}
+@media(min-width:1560px){
+  /* На широких экранах контент сжимается вплоть до ширины между рельсами,
+     чтобы правая и левая части сайта касались рекламных колонок. */
+  .ad-layout>#app{max-width:none;}
+}
+.ad-rail{grid-row:1;position:relative;min-width:0;width:240px;max-width:240px;overflow:hidden;pointer-events:none;}
 .ad-rail-left{grid-column:1}.ad-rail-right{grid-column:3}
-.ad-rail-inner{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;gap:14px;overflow:hidden;}
+/* Колонка идёт в обычном потоке от верха до низа страницы: сколько блоков
+   влезло по высоте контента — столько и стоит, ниже контент не растягивается. */
+.ad-rail-inner{display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:16px;}
 .yandex-ad-slot{width:240px;max-width:100%;flex:0 0 auto;display:flex;justify-content:center;align-items:flex-start;overflow:hidden;pointer-events:auto;}
 .yandex-ad-slot>div{width:240px;max-width:100%;}
 .yandex-ad-slot iframe,.yandex-ad-slot img,.yandex-ad-slot div,.yandex-ad-slot ins{max-width:100%!important;}
@@ -613,7 +622,7 @@ function renderCode(code, name){
   return '<div class="code-wrap"><div class="code-head"><span>'+(name||'sketch.ino')+'</span><button class="copy-btn" data-copy>Копировать</button></div><pre><code>'+highlight(code.trim())+'</code></pre></div>';
 }
 
-const ARDUINFO_BANNER_IDS = [6, ...Array.from({length:29},(_,i)=>i+17)];
+const ARDUINFO_BANNER_IDS = [6, ...Array.from({length:29},(_,i)=>i+17)]; // id 6, затем 17..45
 function renderYandexSlot(id, className){
   const target='yandex_rtb_R-A-20121820-'+id;
   return `<div class="${className}" data-ad-id="${id}"><div id="${target}"></div></div>`;
@@ -636,6 +645,8 @@ function requestYandexRender(id, isFeed=false){
     }
   });
 }
+// Оценочная высота одного рекламного блока (Яндекс обычно отдаёт ~400-1000px).
+const AD_SLOT_ESTIMATED_HEIGHT = 950;
 function mountSideAds(){
   const left=document.getElementById('ad-rail-left-slots');
   const right=document.getElementById('ad-rail-right-slots');
@@ -643,20 +654,23 @@ function mountSideAds(){
   if(!left||!right||!app) return;
   // На узких экранах боковые колонки скрыты (см. CSS, брейкпоинт 1559px).
   if(window.matchMedia('(max-width:1559px)').matches){left.innerHTML='';right.innerHTML='';return;}
-  // Высоту колонок задаёт сетка по высоте #app; здесь только выбираем, сколько
-  // объявлений поставить. Лишнее обрезается внутри колонки, страницу не растягивает.
-  const pageHeight=Math.max(app.scrollHeight,app.offsetHeight);
-  // Один блок Яндекса содержит до 5 объявлений и занимает около 1000px высоты,
-  // поэтому блоков на колонку ставим немного: по одному на ~1000px, не больше 4.
-  const count=Math.max(1,Math.min(4,Math.ceil(pageHeight/1000)));
-  const leftIds=ARDUINFO_BANNER_IDS.slice(0,15).slice(0,count);
-  const rightIds=ARDUINFO_BANNER_IDS.slice(15).slice(0,count);
+  // Реклама тянется до конца страницы: считаем доступную высоту по высоте контента
+  // и ставим столько блоков, сколько в неё помещается. Лишнее затем убирает trimSideAds,
+  // поэтому страница рекламой не растягивается.
+  const availableHeight=Math.max(app.scrollHeight,app.offsetHeight,window.innerHeight);
+  const perColumn=Math.max(1,Math.ceil(availableHeight/AD_SLOT_ESTIMATED_HEIGHT)+1);
+  const totalSlots=perColumn*2;
+  const ids=[];
+  while(ids.length<totalSlots) ids.push(...ARDUINFO_BANNER_IDS);
+  const leftIds=ids.slice(0,perColumn);
+  const rightIds=ids.slice(perColumn,totalSlots);
   left.innerHTML='<div class="ad-rail-inner">'+leftIds.map(id=>renderYandexSlot(id,'yandex-ad-slot')).join('')+'</div>';
   right.innerHTML='<div class="ad-rail-inner">'+rightIds.map(id=>renderYandexSlot(id,'yandex-ad-slot')).join('')+'</div>';
   [...leftIds,...rightIds].forEach(requestYandexRender);
 }
 // Убирает рекламные блоки, которые выходят за нижнюю границу контента.
-// Так страница не растягивается ни на пиксель, а лишние объявления не показываются.
+// Так страница не растягивается ни на пиксель: если контент стал длиннее —
+// блоков больше, если короче — последние блоки с каждой стороны удаляются.
 function trimSideAds(){
   const app=document.getElementById('app');
   if(!app) return;
@@ -677,7 +691,7 @@ if(window.ResizeObserver){
   const appEl=document.getElementById('app');
   if(appEl) new ResizeObserver(()=>trimSideAds()).observe(appEl);
 }
-window.addEventListener('resize',()=>setTimeout(trimSideAds,300));
+window.addEventListener('resize',()=>{ mountSideAds(); setTimeout(trimSideAds,300); });
 
 const app = document.getElementById('app');
 
