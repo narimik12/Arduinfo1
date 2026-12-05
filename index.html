@@ -400,24 +400,22 @@ pre { padding: 24px; overflow-x: auto; font-family: var(--mono); font-size: 0.9r
 .toast.show{opacity:1;transform:translate(-50%,0)}
 
 
-/* Боковая реклама остаётся у самых краёв окна и сохраняет исходный размер 240px.
-   Центральный интерфейс увеличивается именно масштабом, а не растягиванием по ширине.
-   CSS zoom учитывается потоком документа, поэтому фон и нижняя граница страницы
-   автоматически подстраиваются под увеличенную высоту содержимого. */
-.ad-layout{position:relative;display:block;width:100%;max-width:none;margin:0;min-width:0;}
-.ad-layout>#app{display:block;width:calc((100% - 480px) / 1.10);max-width:calc(1200px / 1.10);min-width:0;margin:0 auto;zoom:1.10;}
-@media(min-width:1680px){
-  .ad-layout>#app{max-width:calc((100% - 480px) / 1.10);}
-}
-.ad-rail{position:absolute;top:0;bottom:0;width:240px;max-width:240px;height:100%;overflow:hidden;pointer-events:none;}
-.ad-rail-left{left:0}.ad-rail-right{right:0}
+/* Боковые рекламные колонки. Центральная часть сохраняет исходную ширину сайта
+   (1200px), а реклама не сжимает интерфейс. Между колонками — небольшой зазор. */
+.ad-layout{width:100%;max-width:none;margin:0;display:grid;grid-template-columns:240px minmax(0,1200px) 240px;column-gap:12px;justify-content:center;align-items:stretch;}
+.ad-layout>#app{grid-column:2;grid-row:1;min-width:0;width:100%;max-width:1200px;margin:0;}
+.ad-rail{grid-row:1;position:relative;min-width:0;width:240px;max-width:240px;overflow:hidden;pointer-events:none;}
+.ad-rail-left{grid-column:1}.ad-rail-right{grid-column:3}
 .ad-rail-inner{display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:16px;}
 .yandex-ad-slot{width:240px;max-width:100%;flex:0 0 auto;display:flex;justify-content:center;align-items:flex-start;overflow:hidden;pointer-events:auto;}
 .yandex-ad-slot>div{width:240px;max-width:100%;}
 .yandex-ad-slot iframe,.yandex-ad-slot img,.yandex-ad-slot div,.yandex-ad-slot ins{max-width:100%!important;}
-@media(max-width:1559px){
-  .ad-rail{display:none;}
-  .ad-layout>#app{width:calc(100% - 32px);max-width:1200px;margin:0 auto;zoom:1;}
+/* На экранах, где нет места для исходной ширины сайта и двух колонок,
+   оставляем полноценный сайт без боковой рекламы. */
+@media(max-width:1703px){
+  .ad-rail{display:none}
+  .ad-layout{grid-template-columns:minmax(0,1fr);column-gap:0;}
+  .ad-layout>#app{grid-column:1;width:100%;max-width:1200px;margin:0 auto;}
 }
 html[data-theme="light"] .btn-primary{background:var(--accent);box-shadow:none}
 html[data-theme="light"] .btn-primary:hover{background:var(--accent-dark);box-shadow:none}
@@ -644,15 +642,19 @@ function requestYandexRender(id, isFeed=false){
 function mountSideAds(){
   const left=document.getElementById('ad-rail-left-slots');
   const right=document.getElementById('ad-rail-right-slots');
-  if(!left||!right) return;
-  if(window.matchMedia('(max-width:1559px)').matches){
+  const app=document.getElementById('app');
+  if(!left||!right||!app) return;
+  if(window.matchMedia('(max-width:1703px)').matches){
     left.innerHTML='';right.innerHTML='';
     left.dataset.mounted='0';right.dataset.mounted='0';
     return;
   }
-  if(left.dataset.mounted==='1' && right.dataset.mounted==='1') return;
-  // Все 30 уникальных ID: 15 слотов слева и 15 справа.
-  // Абсолютные рекламные колонки обрезаются по высоте main и не удлиняют страницу.
+  // Один раз распределяем 30 разных ID: 15 слева и 15 справа.
+  // Никаких повторов ID между слотами и никаких Feed-блоков.
+  if(left.dataset.mounted==='1' && right.dataset.mounted==='1'){
+    trimSideAds();
+    return;
+  }
   const leftIds=ARDUINFO_BANNER_IDS.slice(0,15);
   const rightIds=ARDUINFO_BANNER_IDS.slice(15,30);
   left.innerHTML='<div class="ad-rail-inner">'+leftIds.map(id=>renderYandexSlot(id,'yandex-ad-slot')).join('')+'</div>';
@@ -660,8 +662,33 @@ function mountSideAds(){
   left.dataset.mounted='1';right.dataset.mounted='1';
   [...leftIds,...rightIds].forEach(id=>requestYandexRender(id));
 }
-function mountArduinfoAds(){mountSideAds();}
-window.addEventListener('resize',mountSideAds);
+// Убирает рекламные блоки, которые выходят за нижнюю границу контента.
+// Так страница не растягивается ни на пиксель: если контент стал длиннее —
+// блоков больше, если короче — последние блоки с каждой стороны удаляются.
+function trimSideAds(){
+  const app=document.getElementById('app');
+  if(!app) return;
+  const slots=[...document.querySelectorAll('.ad-rail .yandex-ad-slot')];
+  // Сначала возвращаем слоты: при переходе на более длинную страницу они снова нужны.
+  slots.forEach(slot=>{slot.style.display='flex';});
+  const limit=app.getBoundingClientRect().bottom+window.scrollY;
+  slots.forEach(slot=>{
+    const bottom=slot.getBoundingClientRect().bottom+window.scrollY;
+    if(bottom>limit+1) slot.style.display='none';
+  });
+}
+function mountArduinfoAds(){
+  requestAnimationFrame(()=>{
+    mountSideAds();
+    // Яндекс отрисовывает блоки асинхронно, поэтому проверяем несколько раз.
+    [800,2000,4000].forEach(t=>setTimeout(trimSideAds,t));
+  });
+}
+if(window.ResizeObserver){
+  const appEl=document.getElementById('app');
+  if(appEl) new ResizeObserver(()=>trimSideAds()).observe(appEl);
+}
+window.addEventListener('resize',()=>{ mountSideAds(); setTimeout(trimSideAds,300); });
 
 const app = document.getElementById('app');
 
